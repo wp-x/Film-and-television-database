@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>影视数据库 - 开放媒体生态系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&display=swap');
+
+        body {
+            font-family: 'JetBrains Mono', 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Mono', monospace;
+            background-color: #000;
+            color: #fff;
+        }
+
+        .cursor-blink {
+            animation: blink 1s step-end infinite;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #111;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #333;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+
+        .list-row:hover {
+            background-color: rgba(255, 255, 255, 0.05);
+        }
+
+        .loading-dots::after {
+            content: '';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: ''; }
+            40% { content: '.'; }
+            60% { content: '..'; }
+            80%, 100% { content: '...'; }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.3s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .page-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-6 md:p-12 max-w-7xl mx-auto">
+
+    <!-- 1. 头部区域 -->
+    <header class="mb-12">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-8 mb-12">
+            <!-- 大标题 -->
+            <div class="relative">
+                <h1 class="text-6xl md:text-8xl font-extrabold tracking-tighter leading-none select-none text-white border-b-4 border-white inline-block pb-2">
+                    影视库
+                </h1>
+                <p class="mt-2 text-xs text-gray-500 uppercase tracking-[0.2em]">开放媒体生态系统 v1.0</p>
+            </div>
+
+            <!-- 描述 -->
+            <div class="max-w-md text-gray-400 text-sm leading-relaxed">
+                <p>一个极简主义的影视内容索引。单击即可访问您的资源库，提升您的娱乐体验。</p>
+            </div>
+        </div>
+
+        <!-- 命令输入框 -->
+        <div class="mb-4">
+            <label class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2 block">搜索数据库</label>
+            <div class="bg-[#111] border border-[#333] p-4 flex items-center rounded-sm font-mono text-sm md:text-base group focus-within:border-gray-500 transition-colors">
+                <span class="text-gray-500 mr-3">$</span>
+                <span class="text-green-500 mr-2">grep</span>
+                <input type="text" id="searchInput" placeholder='-i "关键词" ./database' class="bg-transparent border-none outline-none text-white w-full placeholder-gray-700">
+                <span class="w-2 h-5 bg-white cursor-blink ml-1"></span>
+            </div>
+        </div>
+
+        <!-- 统计信息 -->
+        <div class="flex flex-wrap gap-4 md:gap-8 text-gray-600 mt-6 items-center">
+            <span class="text-xs uppercase tracking-widest text-gray-700">系统状态:</span>
+            <span id="stats" class="text-xs text-green-500">加载中<span class="loading-dots"></span></span>
+        </div>
+    </header>
+
+    <!-- 2. 列表区域 -->
+    <main class="flex-1">
+        <div class="flex justify-between items-end border-b border-[#333] pb-2 mb-4">
+            <h2 class="text-sm font-bold uppercase tracking-widest text-white">媒体索引</h2>
+            <div class="text-xs text-gray-600 font-mono">/root/media/cleaned_data.json</div>
+        </div>
+
+        <!-- 表头 -->
+        <div class="grid grid-cols-12 text-xs text-gray-500 uppercase tracking-wider py-2 select-none">
+            <div class="col-span-1 text-center">#</div>
+            <div class="col-span-7 md:col-span-7">标题</div>
+            <div class="col-span-2 text-center hidden md:block">平台</div>
+            <div class="col-span-4 md:col-span-2 text-right">操作</div>
+        </div>
+
+        <!-- 数据渲染容器 -->
+        <div id="movie-list" class="flex flex-col border-t border-[#333]">
+            <!-- 内容由 JS 动态注入 -->
+        </div>
+
+        <!-- 空状态 -->
+        <div id="empty-state" class="hidden py-16 text-center text-gray-600">
+            <p class="text-2xl mb-2">[ 无匹配结果 ]</p>
+            <p class="text-sm">未找到匹配的媒体资源</p>
+        </div>
+
+        <!-- 分页控制 -->
+        <div id="pagination" class="flex justify-center items-center gap-4 mt-8 py-4 border-t border-[#333]">
+            <button id="prevBtn" class="page-btn px-4 py-2 bg-[#111] border border-[#333] text-gray-400 hover:text-white hover:border-gray-500 transition-colors text-sm">
+                ← 上一页
+            </button>
+            <span id="pageInfo" class="text-xs text-gray-500 font-mono px-4">第 1 / 1 页</span>
+            <button id="nextBtn" class="page-btn px-4 py-2 bg-[#111] border border-[#333] text-gray-400 hover:text-white hover:border-gray-500 transition-colors text-sm">
+                下一页 →
+            </button>
+        </div>
+    </main>
+
+    <footer class="mt-12 border-t border-[#333] pt-8 text-center text-xs text-gray-600">
+        <p>系统就绪 · 等待输入<span class="cursor-blink ml-1">_</span></p>
+    </footer>
+
+    <script>
+        // 全局状态
+        let allMovies = [];
+        let filteredMovies = [];
+        let currentPage = 1;
+        const pageSize = 50;
+
+        // 加载数据
+        async function loadData() {
+            try {
+                const response = await fetch('cleaned_data.json');
+                if (!response.ok) throw new Error('加载失败');
+                allMovies = await response.json();
+                filteredMovies = allMovies;
+                renderPage();
+                updateStats();
+            } catch (e) {
+                document.getElementById('stats').innerHTML = `<span class="text-red-500">错误: ${e.message}</span>`;
+                console.error(e);
+            }
+        }
+
+        // 更新统计信息
+        function updateStats() {
+            const stats = document.getElementById('stats');
+            const showing = Math.min(filteredMovies.length, pageSize);
+            stats.innerHTML = `共 <span class="text-white">${allMovies.length.toLocaleString()}</span> 条记录` +
+                (filteredMovies.length !== allMovies.length ?
+                    ` · 筛选 <span class="text-yellow-500">${filteredMovies.length.toLocaleString()}</span> 条` : '') +
+                ` · 每页 ${pageSize} 条`;
+        }
+
+        // 更新分页信息
+        function updatePagination() {
+            const totalPages = Math.ceil(filteredMovies.length / pageSize) || 1;
+            document.getElementById('pageInfo').textContent = `第 ${currentPage} / ${totalPages} 页`;
+            document.getElementById('prevBtn').disabled = currentPage <= 1;
+            document.getElementById('nextBtn').disabled = currentPage >= totalPages;
+        }
+
+        // 渲染当前页
+        function renderPage() {
+            const container = document.getElementById('movie-list');
+            const emptyState = document.getElementById('empty-state');
+
+            container.innerHTML = '';
+
+            if (filteredMovies.length === 0) {
+                emptyState.classList.remove('hidden');
+                document.getElementById('pagination').classList.add('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            document.getElementById('pagination').classList.remove('hidden');
+
+            const start = (currentPage - 1) * pageSize;
+            const end = start + pageSize;
+            const pageData = filteredMovies.slice(start, end);
+
+            pageData.forEach((movie, index) => {
+                const row = document.createElement('div');
+                row.className = 'list-row grid grid-cols-12 py-4 border-b border-[#222] items-center text-sm transition-all duration-200 group fade-in';
+
+                const globalIndex = start + index + 1;
+                const id = globalIndex.toString().padStart(4, '0');
+
+                let actionsHtml = '';
+                let platformHtml = '';
+
+                if (movie.links && movie.links.length > 0) {
+                    movie.links.forEach(link => {
+                        platformHtml += `<span class="inline-block bg-[#111] text-gray-400 px-2 py-0.5 text-[10px] border border-[#333] mr-1 mb-1">${link.platform}</span>`;
+
+                        actionsHtml += `
+                            <div class="flex items-center justify-end gap-1 mb-1">
+                                <button onclick="copyCode('${link.code}')" class="px-2 py-1 bg-[#222] text-gray-500 text-[10px] hover:bg-[#333] hover:text-white transition-colors border border-[#333]" title="复制: ${link.code}">
+                                    ${link.code}
+                                </button>
+                                <a href="${link.url}" target="_blank" class="px-2 py-1 bg-white text-black font-bold text-[10px] hover:bg-gray-200 transition-colors">
+                                    打开
+                                </a>
+                            </div>
+                        `;
+                    });
+                }
+
+                row.innerHTML = `
+                    <div class="col-span-1 text-center text-gray-600 font-mono text-xs group-hover:text-white">${id}</div>
+                    <div class="col-span-7 md:col-span-7 pr-4">
+                        <div class="font-bold text-white group-hover:text-green-400 transition-colors truncate text-sm">${escapeHtml(movie.title)}</div>
+                    </div>
+                    <div class="col-span-2 hidden md:flex justify-center flex-wrap">${platformHtml}</div>
+                    <div class="col-span-4 md:col-span-2 text-right pl-2">${actionsHtml}</div>
+                `;
+
+                container.appendChild(row);
+            });
+
+            updatePagination();
+        }
+
+        // HTML 转义
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 复制提取码
+        function copyCode(code) {
+            navigator.clipboard.writeText(code).then(() => {
+                showToast(`提取码 "${code}" 已复制`);
+            }).catch(() => {
+                const textarea = document.createElement('textarea');
+                textarea.value = code;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToast(`提取码 "${code}" 已复制`);
+            });
+        }
+
+        // Toast 提示
+        function showToast(message) {
+            const existing = document.querySelector('.toast-message');
+            if (existing) existing.remove();
+
+            const toast = document.createElement('div');
+            toast.className = 'toast-message fixed bottom-8 left-1/2 transform -translate-x-1/2 bg-green-500 text-black px-6 py-3 text-sm font-bold z-50';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s';
+                setTimeout(() => toast.remove(), 300);
+            }, 2000);
+        }
+
+        // 搜索功能（防抖）
+        let searchTimeout;
+        const searchInput = document.getElementById('searchInput');
+        searchInput.addEventListener('input', (e) => {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                const query = e.target.value.toLowerCase().trim();
+                currentPage = 1;
+
+                if (query === '') {
+                    filteredMovies = allMovies;
+                } else {
+                    filteredMovies = allMovies.filter(movie =>
+                        movie.title.toLowerCase().includes(query)
+                    );
+                }
+
+                renderPage();
+                updateStats();
+            }, 300);
+        });
+
+        // 分页按钮
+        document.getElementById('prevBtn').addEventListener('click', () => {
+            if (currentPage > 1) {
+                currentPage--;
+                renderPage();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+            const totalPages = Math.ceil(filteredMovies.length / pageSize);
+            if (currentPage < totalPages) {
+                currentPage++;
+                renderPage();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        });
+
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            if (e.target === searchInput) return;
+
+            if (e.key === 'ArrowLeft') {
+                document.getElementById('prevBtn').click();
+            } else if (e.key === 'ArrowRight') {
+                document.getElementById('nextBtn').click();
+            } else if (e.key === '/') {
+                e.preventDefault();
+                searchInput.focus();
+            }
+        });
+
+        // 启动
+        document.addEventListener('DOMContentLoaded', loadData);
+    </script>
+</body>
+</html>

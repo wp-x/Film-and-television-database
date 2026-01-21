@@ -1,0 +1,18 @@
+{
+  "name": "movie-database",
+  "version": "1.0.0",
+  "description": "开放媒体生态系统 - 影视数据库",
+  "main": "index.html",
+  "scripts": {
+    "dev": "python3 -m http.server 8000",
+    "preview": "python3 -m http.server 8000"
+  },
+  "keywords": [
+    "movie",
+    "database",
+    "media",
+    "vercel"
+  ],
+  "author": "",
+  "license": "MIT"
+}
